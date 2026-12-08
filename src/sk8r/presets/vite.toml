@@ -1,0 +1,62 @@
+preset_version = 1
+
+[preset]
+name = "vite"
+description = "Standalone Vite development server."
+tags = ["vite", "node"]
+maintainers = ["sk8r"]
+detect = ["{dir}/package.json", "{dir}/vite.config.*"]
+
+[preset.written_for]
+vite = "7"
+
+[params.dir]
+kind = "path"
+default = "."
+description = "Folder that holds the Vite app and its package.json"
+
+[params.port]
+kind = "port"
+default = "5173"
+description = "Port the Vite development server listens on"
+
+[params.node]
+infer = [{ choice = "pnpm", exists = ["{dir}/pnpm-lock.yaml"] }, { choice = "yarn", exists = ["{dir}/yarn.lock"] }, { choice = "npm", exists = ["{dir}/package-lock.json"] }]
+kind = "prefix"
+default = "pnpm"
+description = "Package manager that runs the dev script from package.json"
+choices = { pnpm = ["pnpm"], npm = ["npm", "run", "--"], yarn = ["yarn"] }
+
+[run.dev]
+description = "Vite development server"
+requires = ["{dir}/package.json"]
+hint = "This profile expects a package.json with a dev script in {dir}."
+
+[[run.dev.tabs]]
+title = "app"
+dir = "{dir}"
+commands = [["{node}", "dev", "--host", "127.0.0.1", "--port", "{port}", "--strictPort"]]
+check_url = "http://127.0.0.1:{port}/"
+
+[[run.dev.setup]]
+when = { node = "pnpm" }
+description = "Node dependencies"
+dir = "{dir}"
+commands = [["pnpm", "install"]]
+ready = ["{dir}/node_modules"]
+inputs = ["{dir}/pnpm-lock.yaml"]
+
+[[run.dev.setup]]
+when = { node = "npm" }
+description = "Node dependencies"
+dir = "{dir}"
+commands = [["npm", "install"]]
+ready = ["{dir}/node_modules"]
+inputs = ["{dir}/package-lock.json"]
+
+[[run.dev.setup]]
+when = { node = "yarn" }
+description = "Node dependencies"
+dir = "{dir}"
+commands = [["yarn", "install"]]
+inputs = ["{dir}/yarn.lock"]

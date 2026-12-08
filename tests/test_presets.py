@@ -22,7 +22,16 @@ from sk8r.presets import (
 from sk8r.start import prepare_plan
 from sk8r.tomlwriter import dump_profiles
 
-STARTERS = ["django", "django-expo", "django-vite", "fastapi-vite", "node-next", "powershell-gui", "python-server"]
+STARTERS = [
+    "django",
+    "django-expo",
+    "django-vite",
+    "fastapi-vite",
+    "node-next",
+    "powershell-gui",
+    "python-server",
+    "vite",
+]
 
 
 def demo() -> dict:
@@ -531,7 +540,7 @@ class CatalogueTests(TempDirTestCase):
                                     any("{" in argument for command in tab.commands for argument in command)
                                 )
                     count += 1
-        self.assertEqual(count, 4 + 12 + 12 + 12 + 3 + 2 + 4)
+        self.assertEqual(count, 4 + 12 + 12 + 12 + 3 + 2 + 4 + 3)
 
     def test_django_expo_defaults_are_the_reference_setup(self):
         run = load_preset("django-expo").render()
@@ -656,6 +665,86 @@ class CatalogueTests(TempDirTestCase):
         self.assertIn(["pwsh", "-NoProfile", "-File", "x$(y).ps1"], commands)
 
 
+class VitePresetTests(TempDirTestCase):
+    def setUp(self):
+        super().setUp()
+        self.assertIn("vite", preset_names())
+        self.preset = load_preset("vite")
+
+    def test_default_profile_runs_one_loopback_server(self):
+        self.assertEqual(self.preset.written_for["vite"], "7")
+        run = self.preset.render()
+        self.assertEqual(list(run), ["dev"])
+        dev = run["dev"]
+        self.assertNotIn("variants", dev)
+        self.assertEqual(
+            dev["tabs"],
+            [
+                {
+                    "title": "app",
+                    "dir": ".",
+                    "commands": [["pnpm", "dev", "--host", "127.0.0.1", "--port", "5173", "--strictPort"]],
+                    "check_url": "http://127.0.0.1:5173/",
+                }
+            ],
+        )
+
+    def test_package_managers_forward_the_custom_port(self):
+        for node, prefix in (
+            ("pnpm", ["pnpm"]),
+            ("npm", ["npm", "run", "--"]),
+            ("yarn", ["yarn"]),
+        ):
+            with self.subTest(node=node):
+                dev = self.preset.render({"node": node, "port": "4301", "dir": "web"})["dev"]
+                self.assertEqual(dev["requires"], ["web/package.json"])
+                (tab,) = dev["tabs"]
+                self.assertEqual(tab["dir"], "web")
+                self.assertEqual(
+                    tab["commands"], [[*prefix, "dev", "--host", "127.0.0.1", "--port", "4301", "--strictPort"]]
+                )
+                self.assertEqual(tab["check_url"], "http://127.0.0.1:4301/")
+
+    def test_invalid_ports_are_rejected(self):
+        for port in ("0", "65536", "abc"):
+            with self.subTest(port=port), self.assertRaisesRegex(PresetError, "is not a port"):
+                self.preset.render({"port": port})
+
+    def test_both_default_markers_are_needed_for_full_detection(self):
+        self.assertEqual(detect(self.tmp, [self.preset]), [])
+        (self.tmp / "package.json").write_text("{}", encoding="utf-8")
+        (partial,) = detect(self.tmp, [self.preset])
+        self.assertFalse(partial.full)
+        self.assertEqual(partial.missing, ("vite.config.*",))
+        (self.tmp / "vite.config.ts").touch()
+        (full,) = detect(self.tmp, [self.preset])
+        self.assertTrue(full.full)
+        self.assertEqual(full.found, ("package.json", "vite.config.*"))
+
+    def test_lockfile_inference_selects_one_matching_setup(self):
+        app = self.tmp / "web"
+        app.mkdir()
+        for node, filename, ready in (
+            ("pnpm", "pnpm-lock.yaml", ["web/node_modules"]),
+            ("npm", "package-lock.json", ["web/node_modules"]),
+            ("yarn", "yarn.lock", None),
+        ):
+            with self.subTest(node=node):
+                lockfile = app / filename
+                lockfile.touch()
+                self.addCleanup(lockfile.unlink, missing_ok=True)
+                info = self.preset.identify(self.tmp, {"dir": "web"})["node"]
+                self.assertEqual(info, {"value": node, "source": "inferred", "evidence": [f"web/{filename}"]})
+                override = self.preset.identify(self.tmp, {"dir": "web", "node": "yarn"})["node"]
+                self.assertEqual((override["value"], override["source"]), ("yarn", "explicit"))
+                (setup,) = self.preset.render({"dir": "web", "node": info["value"]})["dev"]["setup"]
+                self.assertEqual(setup["commands"], [[node, "install"]])
+                self.assertEqual(setup["dir"], "web")
+                self.assertEqual(setup["inputs"], [f"web/{filename}"])
+                self.assertEqual(setup.get("ready"), ready)
+                lockfile.unlink()
+
+
 def snapshot(root: Path) -> list[tuple[str, int, int]]:
     return sorted(
         (
@@ -742,6 +831,7 @@ class DetectTests(TempDirTestCase):
                 ("django-expo", False, 2, 1),
                 ("fastapi-vite", False, 2, 1),
                 ("node-next", False, 1, 1),
+                ("vite", False, 1, 1),
             ],
         )
         self.assertEqual(results[0].found, ("backend/manage.py", "frontend/package.json", "frontend/vite.config.*"))

@@ -81,6 +81,7 @@ Shared prefix parameters:
 | `node-next` | `dev` (tab app; variant `prod`: build, then start) | `dir` (.), `node` (pnpm) | `package.json`, `next.config.*` |
 | `powershell-gui` | `dev` (tab app); `check` (tabs test, lint) | `dir` (.), `script` (App.ps1), `modules` (none; `file` inferred from `RequiredResources.psd1`) | `App.ps1` |
 | `python-server` | `serve` (tab server) | `dir` (.), `port` (8000), `python` (plain) | `index.html` |
+| `vite` | `dev` (tab app) | `dir` (.), `port` (5173), `node` (pnpm) | `package.json`, `vite.config.*` |
 
 Notes:
 
@@ -92,6 +93,10 @@ Notes:
   script arguments when `--` comes before the script name, so this preset's `npm` choice is
   `npm run --` (`npm run -- dev --host`); pnpm and yarn forward them as written. Checked with
   npm 11.16 and pnpm 12.3 using a script that prints its arguments; yarn was not checked.
+- `vite` runs the app's `dev` script on `127.0.0.1`. It passes `--strictPort` so Vite exits
+  if the selected port is busy, and checks HTTP on the same port. Set `--set port=4301` to
+  choose another port. The preset infers the package manager from the app's lockfile unless
+  you choose one with `--set node=...`.
 - `python-server` with `python=plain` needs a `python` command. If only `python3` exists, ask your AI to use
   `--set python=uv` or adjust the command in the local copy and show you the change.
 - `powershell-gui` is for a PowerShell 7 desktop app whose script builds its window with
@@ -104,7 +109,7 @@ Notes:
   that the window opened.
 - `sk8r presets detect` looks in each preset's default folders. A project laid out differently
   can still use a preset with `--set backend_dir=...` and so on.
-- Ports appear only in the server commands. A frontend that calls the backend keeps its own
+- A frontend that calls the backend keeps its own
   setting for the backend address.
 
 ## Verification status
@@ -117,7 +122,10 @@ Every preset in the catalogue is **plan-tested**, and none is launch-tested.
 - **Launch-tested:** the profile was started with `sk8r start` against a real project of that
   stack, and the launch was recorded. No preset has such a record yet.
 
-The recorded plan tests ran on Windows 11 and WSL Ubuntu with Python 3.11 and 3.14.
+| Presets | Recorded plan testing |
+| --- | --- |
+| `django`, `django-expo`, `django-vite`, `fastapi-vite`, `node-next`, `powershell-gui`, `python-server` | Windows 11 and WSL Ubuntu, Python 3.11 and 3.14 |
+| `vite` | Linux x86_64, Python 3.12 |
 sk8r supports Windows and Linux. macOS testing is limited to GitHub Actions. sk8r has yet to be tested on a real Mac.
 See [where sk8r works](../README.md#where-it-works).
 
@@ -136,7 +144,7 @@ Use `sk8r setup <profile> --dry-run` to inspect the commands and `sk8r setup <pr
 to run them after confirmation.
 
 The three backend/frontend presets use `uv sync` or `poetry install` in `backend_dir`,
-and `pnpm install`, `npm install` or `yarn install` in `frontend_dir`. `node-next` uses those
+and `pnpm install`, `npm install` or `yarn install` in `frontend_dir`. `node-next` and `vite` use those
 Node install commands in `dir`. `python-server` uses `uv sync` or `poetry install` in `dir`
 when selected; plain Python needs no setup. The `powershell-gui` preset installs Pester and PSScriptAnalyzer for the `check` profile.
 If `RequiredResources.psd1` exists, it also installs the app's modules for `dev`. Both use
